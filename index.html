@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06121d">
+<meta name="description" content="Rialz Vision AI - deteksi objek langsung dari kamera Android menggunakan TensorFlow.js dan COCO-SSD.">
+<title>RIALZ VISION AI</title>
+<style>
+:root{--cyan:#42eaff;--blue:#168dff;--bg:#06121d;--panel:rgba(5,23,36,.88);--line:rgba(66,234,255,.35);--muted:#91b5c5}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:#02080e;color:#e9fbff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.app{height:100dvh;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% -20%,#123a52 0%,#06121d 50%,#02080e 100%)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--line);background:rgba(2,12,20,.9);z-index:3}
+.brand{font-weight:900;letter-spacing:2px;color:var(--cyan);font-size:17px;text-shadow:0 0 14px #168dff}
+.brand small{display:block;font-size:9px;letter-spacing:3px;color:#a9d8e7;margin-top:3px}
+.pill{font-size:10px;padding:6px 9px;border:1px solid var(--line);border-radius:20px;color:var(--cyan);letter-spacing:1px}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px;gap:9px}
+.viewport{position:relative;flex:1;min-height:180px;overflow:hidden;border:1px solid rgba(66,234,255,.5);border-radius:13px;background:#030a10;box-shadow:0 0 25px rgba(0,180,255,.12),inset 0 0 30px rgba(0,180,255,.08)}
+video,canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
+canvas{pointer-events:none}
+.scanline{position:absolute;left:0;right:0;height:2px;top:0;background:linear-gradient(90deg,transparent,var(--cyan),transparent);box-shadow:0 0 12px var(--cyan);opacity:.65;animation:scan 4s linear infinite;pointer-events:none}
+@keyframes scan{0%{top:0}100%{top:100%}}
+.corner{position:absolute;width:22px;height:22px;border-color:var(--cyan);border-style:solid;opacity:.9;pointer-events:none}
+.tl{top:8px;left:8px;border-width:2px 0 0 2px}.tr{top:8px;right:8px;border-width:2px 2px 0 0}.bl{bottom:8px;left:8px;border-width:0 0 2px 2px}.br{bottom:8px;right:8px;border-width:0 2px 2px 0}
+.hudtop{position:absolute;top:12px;left:13px;right:13px;display:flex;justify-content:space-between;font-size:10px;color:#baf7ff;text-shadow:0 1px 4px #000;pointer-events:none}
+.hudbottom{position:absolute;bottom:12px;left:13px;right:13px;display:flex;justify-content:space-between;font-size:10px;color:#baf7ff;text-shadow:0 1px 4px #000;pointer-events:none}
+.status{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);padding:2px 3px}
+.dot{width:7px;height:7px;border-radius:50%;background:#667782}.dot.on{background:#39ff9c;box-shadow:0 0 8px #39ff9c}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{border:1px solid var(--line);background:linear-gradient(180deg,rgba(15,64,88,.95),rgba(5,25,40,.95));color:#eaffff;border-radius:9px;padding:13px 9px;font-weight:800;font-size:12px;letter-spacing:.8px}
+button.primary{background:linear-gradient(100deg,#0879b9,#07527d);border-color:#53eaff;box-shadow:0 0 14px rgba(28,190,255,.2)}
+button:disabled{opacity:.4}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 7px;min-width:0}
+.stat label{display:block;color:var(--muted);font-size:9px;letter-spacing:1px;margin-bottom:5px}
+.stat strong{font-size:15px;color:var(--cyan);white-space:nowrap}
+.results{height:108px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px}
+.results h3{font-size:10px;color:var(--cyan);letter-spacing:1.5px;margin:0 0 7px}
+.item{display:flex;justify-content:space-between;gap:8px;padding:5px 2px;border-top:1px solid rgba(66,234,255,.12);font-size:11px}
+.item span:last-child{color:#9ed8e8;text-align:right}
+.note{font-size:10px;line-height:1.4;color:#8daab8;padding:0 3px}
+#message{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;color:#b8eaf5;font-size:13px;line-height:1.5;background:rgba(1,8,14,.68);pointer-events:none}
+@media(min-width:700px){main{max-width:850px;width:100%;margin:auto}.results{height:125px}.controls{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand">RIALZ VISION AI<small>OPTICAL RECOGNITION SYSTEM</small></div><div class="pill">IRIS INTERFACE · HTTPS READY</div></header>
+<main>
+  <div class="viewport" id="viewport">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="overlay"></canvas>
+    <div class="scanline"></div>
+    <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+    <div class="hudtop"><span>● LIVE OPTICS</span><span id="modelState">AI: BELUM DIMUAT</span></div>
+    <div class="hudbottom"><span id="objectCount">TARGET: 0</span><span id="cameraState">CAM: OFF</span></div>
+    <div id="message">Buka situs ini melalui HTTPS.<br>Tekan <b>AKTIFKAN KAMERA</b> untuk memulai.</div>
+  </div>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Sistem siaga · model AI belum dimuat</span></div>
+  <div class="controls">
+    <button class="primary" id="startBtn">▶ AKTIFKAN KAMERA</button>
+    <button id="stopBtn" disabled>■ HENTIKAN</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><label>FRAME RATE</label><strong id="fps">-- FPS</strong></div>
+    <div class="stat"><label>OBJEK TERDETEKSI</label><strong id="count">0</strong></div>
+    <div class="stat"><label>STATUS AI</label><strong id="aiStatus">OFFLINE</strong></div>
+  </div>
+  <div class="results"><h3>◈ TARGET ANALYSIS</h3><div id="list" class="note">Belum ada objek. Mulai kamera untuk memindai lingkungan.</div></div>
+  <div class="note">Catatan: pertama kali dibuka perlu internet untuk mengunduh library dan model AI. Setelah model dimuat, deteksi berjalan di perangkat melalui COCO-SSD. Jarak hanya estimasi kasar dari ukuran objek di gambar, bukan pengukuran sensor. Tidak mengenali identitas/wajah seseorang. Video tidak dikirim ke server oleh kode ini.</div>
+</main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+(() => {
+ const video=document.getElementById('video'), canvas=document.getElementById('overlay'), ctx=canvas.getContext('2d');
+ const startBtn=document.getElementById('startBtn'),stopBtn=document.getElementById('stopBtn');
+ const message=document.getElementById('message'),statusText=document.getElementById('statusText'),dot=document.getElementById('dot');
+ const modelState=document.getElementById('modelState'),cameraState=document.getElementById('cameraState');
+ const fpsEl=document.getElementById('fps'),countEl=document.getElementById('count'),objectCount=document.getElementById('objectCount');
+ const aiStatus=document.getElementById('aiStatus'),list=document.getElementById('list');
+ let model=null,stream=null,running=false,raf=0,lastFrame=0,frames=0,lastFpsTime=0,detecting=false,lastPredictions=[];
+ const knownHeight={person:1.7,cat:.25,dog:.5,horse:1.5,cow:1.4,bird:.2,bottle:.25,cup:.12,chair:.9,car:1.5,bus:3.0,motorcycle:1.1,bicycle:1.0,backpack:.45,handbag:.3,suitcase:.65,laptop:.025,cell phone:.15};
+ const $=id=>document.getElementById(id);
+ function resizeCanvas(){
+   const r=video.getBoundingClientRect(),dpr=Math.min(window.devicePixelRatio||1,2);
+   if(!r.width||!r.height)return;
+   canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);
+   ctx.setTransform(dpr,0,0,dpr,0,0);
+ }
+ function estimateDistance(className,boxHeight){
+   // Estimasi kasar: mengasumsikan tinggi objek rata-rata dan kamera ponsel biasa.
+   const realH=knownHeight[className]||.5;
+   const focalPx=video.videoHeight*0.9;
+   if(!boxHeight||!focalPx)return 'Tidak tersedia';
+   const meters=(realH*focalPx)/boxHeight;
+   if(!Number.isFinite(meters))return 'Tidak tersedia';
+   const bounded=Math.max(.3,Math.min(30,meters));
+   return '≈ '+(bounded<10?bounded.toFixed(1):Math.round(bounded))+' m*';
+ }
+ function draw(predictions){
+   const w=video.clientWidth,h=video.clientHeight,vw=video.videoWidth,vh=video.videoHeight;
+   if(!w||!h||!vw||!vh)return;
+   resizeCanvas();ctx.clearRect(0,0,w,h);
+   // object-fit: cover mapping
+   const scale=Math.max(w/vw,h/vh),ox=(w-vw*scale)/2,oy=(h-vh*scale)/2;
+   predictions.forEach(p=>{
+     if(p.score<.48)return;
+     const [x,y,bw,bh]=p.bbox;
+     const X=x*scale+ox,Y=y*scale+oy,W=bw*scale,H=bh*scale;
+     ctx.strokeStyle='#42eaff';ctx.lineWidth=2;ctx.shadowColor='#168dff';ctx.shadowBlur=9;ctx.strokeRect(X,Y,W,H);ctx.shadowBlur=0;
+     const label=p.class.toUpperCase()+' '+Math.round(p.score*100)+'%';
+     ctx.font='bold 11px Arial';
+     const tw=ctx.measureText(label).width+12,ty=Math.max(15,Y-5);
+     ctx.fillStyle='rgba(0,24,39,.88)';ctx.fillRect(X,ty-15,tw,18);
+     ctx.fillStyle='#8ff5ff';ctx.fillText(label,X+6,ty-2);
+     // small targeting corners
+     const c=9;ctx.strokeStyle='#b8fbff';ctx.lineWidth=2;
+     [[X,Y,1,1],[X+W,Y,-1,1],[X,Y+H,1,-1],[X+W,Y+H,-1,-1]].forEach(([a,b,sx,sy])=>{ctx.beginPath();ctx.moveTo(a+sx*c,b);ctx.lineTo(a,b);ctx.lineTo(a,b+sy*c);ctx.stroke()});
+   });
+ }
+ function updateList(predictions){
+   const filtered=predictions.filter(p=>p.score>=.48).sort((a,b)=>b.score-a.score);
+   countEl.textContent=filtered.length;objectCount.textContent='TARGET: '+filtered.length;
+   if(!filtered.length){list.textContent='Tidak ada objek yang terdeteksi saat ini.';return}
+   list.innerHTML=filtered.slice(0,12).map(p=>{
+     const d=estimateDistance(p.class,p.bbox[3]);
+     return '<div class="item"><span>'+escapeHtml(p.class.toUpperCase())+' · '+Math.round(p.score*100)+'%</span><span>'+d+'</span></div>';
+   }).join('');
+ }
+ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ async function loadModel(){
+   if(model)return model;
+   if(!window.tf||!window.cocoSsd)throw new Error('Library AI tidak berhasil dimuat. Periksa internet, lalu refresh halaman. Pastikan situs dibuka melalui GitHub Pages HTTPS.');
+   modelState.textContent='AI: MEMUAT...';statusText.textContent='Mengunduh model AI pertama kali. Tunggu sebentar...';
+   try { await tf.setBackend('webgl'); } catch(e) { /* gunakan backend bawaan jika WebGL tidak tersedia */ }
+   await tf.ready();
+   model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+   modelState.textContent='AI: SIAP';aiStatus.textContent='READY';
+   return model;
+ }
+ async function detectLoop(){
+   if(!running)return;
+   if(video.readyState>=2&&!detecting){
+     detecting=true;
+     try{
+       const predictions=await model.detect(video,20,.48);
+       lastPredictions=predictions;draw(predictions);updateList(predictions);
+     }catch(e){console.error(e)}
+     detecting=false;
+   }
+   frames++;
+   const now=performance.now();
+   if(now-lastFpsTime>=1000){fpsEl.textContent=frames+' FPS';frames=0;lastFpsTime=now}
+   raf=requestAnimationFrame(detectLoop);
+ }
+ async function start(){
+   startBtn.disabled=true;
+   try{
+     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+       throw new Error('Browser tidak mendukung kamera atau halaman bukan HTTPS. Buka melalui HTTPS di Chrome.');
+     }
+     statusText.textContent='Memuat AI...';
+     await loadModel();
+     statusText.textContent='Meminta izin kamera...';
+     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+     video.srcObject=stream;
+     await new Promise((resolve,reject)=>{video.onloadedmetadata=()=>resolve();video.onerror=()=>reject(new Error('Kamera gagal dibuka.'))});
+     await video.play();
+     running=true;message.style.display='none';dot.classList.add('on');
+     statusText.textContent='Kamera aktif · pemrosesan AI berjalan di perangkat';
+     cameraState.textContent='CAM: REAR';stopBtn.disabled=false;startBtn.textContent='↻ MULAI ULANG';
+     lastFpsTime=performance.now();frames=0;detectLoop();
+   }catch(err){
+     console.error(err);statusText.textContent=err.message||'Gagal memulai kamera.';
+     message.style.display='flex';message.innerHTML=escapeHtml(err.message||'Gagal memulai. Periksa izin kamera dan koneksi internet.')+'<br><br><small>Tips: gunakan Chrome, HTTPS GitHub Pages, dan izinkan kamera untuk situs ini.</small>';
+     startBtn.disabled=false;
+     if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+   }
+ }
+ function stop(){
+   running=false;cancelAnimationFrame(raf);
+   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+   video.pause();video.srcObject=null;ctx.clearRect(0,0,canvas.width,canvas.height);
+   message.style.display='flex';message.textContent='Kamera dihentikan. Tekan AKTIFKAN KAMERA untuk memulai lagi.';
+   dot.classList.remove('on');statusText.textContent='Sistem siaga';cameraState.textContent='CAM: OFF';
+   fpsEl.textContent='-- FPS';countEl.textContent='0';objectCount.textContent='TARGET: 0';
+   list.textContent='Belum ada objek.';stopBtn.disabled=true;startBtn.disabled=false;startBtn.textContent='▶ AKTIFKAN KAMERA';
+ }
+ startBtn.addEventListener('click',start);stopBtn.addEventListener('click',stop);
+ window.addEventListener('resize',()=>{if(running)draw(lastPredictions)});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+})();
+</script>
+</body>
+</html>
